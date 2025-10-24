@@ -1,0 +1,70 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+    <title>Braces Payment Tracker</title>
+    <link rel="stylesheet" href="/static/css/index.css">
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/recharts/umd/Recharts.min.js"></script>
+    <script crossorigin src="https://unpkg.com/framer-motion/dist/framer-motion.umd.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/react-toastify/dist/ReactToastify.min.css">
+    <script src="https://unpkg.com/react-toastify/dist/ReactToastify.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>body{margin:0;font-family:Inter,system-ui,Arial;background:#f8fafc;color:#0f172a}</style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="text/babel">
+      const e = React.createElement;
+      const { useState, useEffect, useMemo } = React;
+      const { ToastContainer, toast } = ReactToastify;
+      const { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } = Recharts;
+      const motion = window['framer-motion'].motion;
+      function uid(prefix='id'){return prefix+'_'+Math.random().toString(36).slice(2,9);}
+      function App(){
+        const [patients, setPatients] = useState([]);
+        const [showAddForm, setShowAddForm] = useState(false);
+        const [showPaymentForm, setShowPaymentForm] = useState(null);
+        const [viewMode, setViewMode] = useState('monthly');
+        const [form, setForm] = useState({ name: '', phone: '', treatmentType: 'Invisalign', totalCost: '', paid: 0, notes: '' });
+        const [payment, setPayment] = useState({ amount: '', date: new Date().toISOString().slice(0,10), note: '' });
+        useEffect(()=>{ const raw=localStorage.getItem('bracesTrackerData_v1'); if(raw){ try{ setPatients(JSON.parse(raw)); }catch(e){console.error(e);} } },[]);
+        useEffect(()=>{ localStorage.setItem('bracesTrackerData_v1', JSON.stringify(patients)); },[patients]);
+        const monthlyRevenue = useMemo(()=>{ const totals={}; patients.forEach(p=>{ (p.history||[]).forEach(h=>{ const d=new Date(h.date); const key=d.toLocaleString('default',{month:'short',year:'numeric'}); totals[key]=(totals[key]||0)+Number(h.amount||0); }); }); return Object.entries(totals).map(([month,revenue])=>({month,revenue})).sort((a,b)=>new Date('1 '+a.month)-new Date('1 '+b.month)); },[patients]);
+        const chartData = useMemo(()=>{ if(viewMode==='monthly') return monthlyRevenue; let cumulative=0; return monthlyRevenue.map(m=>{ cumulative+=m.revenue; return {...m, revenue:cumulative}; }); },[monthlyRevenue, viewMode]);
+        function addPatient(e){ e.preventDefault(); if(!form.name||!form.totalCost){ toast.error('Please fill all required fields'); return; } const newP={...form,id:uid('p'),totalCost:Number(form.totalCost),paid:Number(form.paid||0),history:form.history||[]}; setPatients(prev=>[newP,...prev]); setShowAddForm(false); setForm({name:'',phone:'',treatmentType:'Invisalign',totalCost:'',paid:0,notes:''}); toast.success('New patient added'); }
+        function recordPayment(e){ e.preventDefault(); const {amount,date,note}=payment; if(!amount||Number(amount)<=0){ toast.error('Enter valid amount'); return; } setPatients(prev=>prev.map(p=>{ if(p.id!==showPaymentForm.id) return p; const newHistory=[{id:uid('h'),date,amount:Number(amount),note}, ...(p.history||[])]; return {...p, paid:Number(p.paid||0)+Number(amount), history:newHistory}; })); setShowPaymentForm(null); setPayment({amount:'',date:new Date().toISOString().slice(0,10),note:''}); toast.success('Payment recorded'); }
+        function deletePatient(id){ if(!confirm('Delete this patient? This cannot be undone.')) return; setPatients(prev=>prev.filter(p=>p.id!==id)); toast.success('Patient deleted'); }
+        function outstanding(p){ return Math.max(0, Number(p.totalCost||0)-Number(p.paid||0)); }
+        return e('div',{style:{minHeight:'100vh',background:'#f8fafc',padding:24,fontFamily:'Inter, system-ui, Arial'}}, 
+          e(ToastContainer,{position:'top-right',autoClose:3000,theme:'colored'}),
+          e('div',{style:{maxWidth:1200,margin:'0 auto'}},
+            e('header',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:18}},
+              e('div',null,e('h1',{style:{fontSize:22,margin:0}},'Braces Payment Tracker'), e('p',{style:{margin:0,color:'#64748b'}},'Track patient payments for Invisalign or Traditional braces')),
+              e('div',{style:{display:'flex',gap:8}}, e('button',{onClick:()=>setShowAddForm(true), style:{padding:'8px 12px',background:'#059669',color:'white',borderRadius:6,border:'none'}},'+ New Patient'), e('button',{onClick:()=>{ setPatients([]); toast.info('Cleared patients'); }, style:{padding:'8px 12px',borderRadius:6}},'Clear'))
+            ),
+            e('div',{style:{background:'white',padding:16,borderRadius:8,boxShadow:'0 1px 3px rgba(0,0,0,0.06)',marginBottom:16,overflowX:'auto'}},
+              e('h2',null,'Patients'),
+              e('table',{style:{width:'100%',borderCollapse:'collapse',fontSize:14}},
+                e('thead',null, e('tr',{style:{color:'#334155',borderBottom:'1px solid #e2e8f0'}}, e('th',{style:{textAlign:'left',padding:8}},'Name'), e('th',{style:{padding:8}},'Phone'), e('th',{style:{padding:8}},'Treatment'), e('th',{style:{padding:8}},'Total'), e('th',{style:{padding:8}},'Paid'), e('th',{style:{padding:8}},'Outstanding'), e('th',{style:{padding:8}},'Actions'))),
+                e('tbody',null, patients.length===0 ? e('tr',null, e('td',{colSpan:7, style:{padding:16,color:'#94a3b8',textAlign:'center'}},'No patients yet — click “New Patient” to add one.')) : patients.map(p=> e('tr',{key:p.id, style:{borderBottom:'1px solid #eef2f7'}}, e('td',{style:{padding:8}}, p.name, e('div',{style:{color:'#64748b',fontSize:12}}, p.notes)), e('td',{style:{padding:8}}, p.phone), e('td',{style:{padding:8}}, p.treatmentType), e('td',{style:{padding:8}}, 'GHS '+Number(p.totalCost).toLocaleString()), e('td',{style:{padding:8}}, 'GHS '+Number(p.paid||0).toLocaleString()), e('td',{style:{padding:8}}, outstanding(p)>0 ? e('span',{style:{color:'#d97706'}}, 'GHS '+outstanding(p).toLocaleString()) : e('span',{style:{color:'#16a34a'}},'Paid')), e('td',{style:{padding:8}}, e('div',{style:{display:'flex',gap:8}}, e('button',{onClick:()=>setShowPaymentForm(p), style:{padding:'6px 8px',borderRadius:6}},'+ Payment'), e('button',{onClick:()=>{ setForm(p); setShowAddForm(true); }, style:{padding:'6px 8px',borderRadius:6}},'Edit'), e('button',{onClick:()=>deletePatient(p.id), style:{padding:'6px 8px',borderRadius:6,color:'#dc2626'}},'Delete'))))
+              )
+            ),
+            e('div',{style:{background:'white',padding:16,borderRadius:8,boxShadow:'0 1px 3px rgba(0,0,0,0.06)',marginBottom:16}},
+              e('h2',null,'Quick Summary'),
+              e('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit, minmax(180px, 1fr))',gap:12}},
+                e('div',{style:{padding:12,border:'1px solid #e6eef6',borderRadius:8}}, e('div',{style:{color:'#64748b',fontSize:13}},'Total Revenue Expected'), e('div',{style:{fontSize:18,fontWeight:700}}, 'GHS '+patients.reduce((s,p)=>s+Number(p.totalCost||0),0).toLocaleString())),
+                e('div',{style:{padding:12,border:'1px solid #e6eef6',borderRadius:8}}, e('div',{style:{color:'#64748b',fontSize:13}},'Total Collected'), e('div',{style:{fontSize:18,fontWeight:700}}, 'GHS '+patients.reduce((s,p)=>s+Number(p.paid||0),0).toLocaleString())),
+                e('div',{style:{padding:12,border:'1px solid #e6eef6',borderRadius:8}}, e('div',{style:{color:'#64748b',fontSize:13}},'Total Outstanding'), e('div',{style:{fontSize:18,fontWeight:700}}, 'GHS '+patients.reduce((s,p)=>s+Math.max(0,Number(p.totalCost||0)-Number(p.paid||0)),0).toLocaleString())))
+            ),
+            e('div',{style:{background:'white',padding:16,borderRadius:8,boxShadow:'0 1px 3px rgba(0,0,0,0.06)'}},
+              e('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:12}}, e('h2',null,'Revenue Breakdown'), e('div',{style:{display:'flex',gap:8}}, e('button',{onClick:()=>setViewMode('monthly'), style:{padding:'6px 8px',borderRadius:6,background:viewMode==='monthly'?'#059669':undefined,color:viewMode==='monthly'?'white':undefined}},'Monthly'), e('button',{onClick:()=>setViewMode('cumulative'), style:{padding:'6px 8px',borderRadius:6,background:viewMode==='cumulative'?'#059669':undefined,color:viewMode==='cumulative'?'white':undefined}},'Cumulative'))),
+              chartData.length===0 ? e('p',{style:{color:'#94a3b8'}},'No payment data available yet.') : e(motion.div,{key:viewMode, initial:{opacity:0,y:20}, animate:{opacity:1,y:0}, transition:{duration:0.6}}, e('div',{style:{width:'100%',height:300}}, e(ResponsiveContainer,{width:'100%',height:'100%'}, e(LineChart,{data:chartData}, e(CartesianGrid,{strokeDasharray:'3 3'}), e(XAxis,{dataKey:'month'}), e(YAxis), e(Tooltip,{formatter:(val)=>`GHS ${val.toLocaleString()}`}), e(Line,{type:'monotone',dataKey:'revenue',stroke:'#10b981',strokeWidth:3,dot:{r:5,stroke:'#065f46',strokeWidth:1.5,fill:'#10b981'},activeDot:{r:7}})))))
+          )
+        );
+      }
+      ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));
+    </script>
+  </body>
+</html>

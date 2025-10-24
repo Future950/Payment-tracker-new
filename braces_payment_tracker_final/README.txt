@@ -1,0 +1,1 @@
+Drop the build/ folder into Netlify (https://app.netlify.com/drop) to deploy.
